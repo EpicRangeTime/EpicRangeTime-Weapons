@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using BepInEx;
 using Comfort.Common;
-using Diz.DependencyManager;
-using Diz.Resources;
 using EFT;
 using HarmonyLib;
 using UnityEngine;
@@ -17,12 +15,11 @@ namespace ProjectRefresh;
 public sealed class ShaderReplacement : BaseUnityPlugin
 {
     private const string PluginId = "com.epicrangetime.projectrefresh";
-    private const string BundleKey = "epic_aio_shaders.bundle";
+    private const string ShaderBundleFileName = "project_refresh.bundle";
     private const string ReplacementPrefix = "Epic Replacements/";
     private const string WindowShaderName = "Global Fog/Transparent Reflective Specular";
     private static readonly int ShardReflectionStrengthId = Shader.PropertyToID("_GlobalReflectionStrength");
     private static readonly Dictionary<string, Shader> replacements = new(StringComparer.Ordinal);
-    private DependencyGraph<IEasyBundle>.Token? bundleToken;
     private Harmony? harmony;
 
     private const string OwnerTag = "ProjectRefresh_Shaderswap";
@@ -61,59 +58,53 @@ public sealed class ShaderReplacement : BaseUnityPlugin
             SwapLoadedMaterials();
         else
             RestoreMaterials();
+
+        RefreshHeldWeaponShadows();
+    }
+
+    private static void RefreshHeldWeaponShadows()
+    {
+        var player = Singleton<GameWorld>.Instance?.MainPlayer;
+        if (player?.HandsController is not Player.FirearmController firearm)
+            return;
+
+        var weaponObject = firearm.Firearms?.WeaponPrefab;
+        if (!weaponObject)
+            return;
+
+        var weapon = weaponObject!.GetComponentInChildren<WeaponPrefab>();
+        // WeaponPrefab.InitHotObjects calls method_7 to register flashlight
+        // shadow buffers and enable HIDE_SHADOW on the current materials.
+        if (weapon)
+            weapon.method_7();
     }
 
     private IEnumerator Start()
     {
-        var delay = new WaitForSecondsRealtime(1f);
-        while (Singleton<IEasyAssets>.Instance?.System == null)
-            yield return delay;
-
-        var assets = Singleton<IEasyAssets>.Instance;
-        UnityEngine.Object[]? bundledAssets = null;
-        if (assets.System.Nodes.ContainsKey(BundleKey))
+        var path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Info.Location)!, ShaderBundleFileName);
+        if (!System.IO.File.Exists(path))
         {
-            // Let Tarkov own the registered copy when both packages are installed.
-            bundleToken = assets.Retain(new[] { BundleKey });
-            var loading = bundleToken.LoadingJob;
-            while (!loading.IsCompleted)
-                yield return null;
-
-            if (!loading.IsFaulted && !loading.IsCanceled && assets.IsAssetLoaded(BundleKey))
-                bundledAssets = assets.System.GetNode(BundleKey).Data.Assets;
-            else
-            {
-                Logger.LogWarning($"SPT could not load {BundleKey}. Trying the client copy. {loading.Exception}");
-                bundleToken.Release();
-                bundleToken = null;
-            }
+            Logger.LogError($"Project Refresh shader bundle missing: {path}");
+            yield break;
         }
 
-        if (bundledAssets == null)
+        var request = AssetBundle.LoadFromFileAsync(path);
+        yield return request;
+        var bundle = request.assetBundle;
+        if (!bundle)
         {
-            var path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Info.Location)!, BundleKey);
-            if (!System.IO.File.Exists(path))
-            {
-                Logger.LogError($"Client shader bundle missing: {path}");
-                yield break;
-            }
+            Logger.LogError($"Unity could not open the Project Refresh shader bundle: {path}");
+            yield break;
+        }
 
-            var request = AssetBundle.LoadFromFileAsync(path);
-            yield return request;
-            var localBundle = request.assetBundle;
-            if (!localBundle)
-            {
-                Logger.LogError($"Unity could not open the client shader bundle: {path}");
-                yield break;
-            }
-            try
-            {
-                bundledAssets = localBundle.LoadAllAssets();
-            }
-            finally
-            {
-                localBundle.Unload(false); // Release the bundle file while keeping its loaded assets.
-            }
+        UnityEngine.Object[] bundledAssets;
+        try
+        {
+            bundledAssets = bundle.LoadAllAssets();
+        }
+        finally
+        {
+            bundle.Unload(false); // Release the bundle file while keeping its loaded assets.
         }
 
         foreach (var asset in bundledAssets)
@@ -132,7 +123,7 @@ public sealed class ShaderReplacement : BaseUnityPlugin
             else
                 Logger.LogWarning($"Unsupported replacement shader: {shader.name}");
         }
-        Logger.LogInfo($"Loaded {replacements.Count} shader mappings from {BundleKey}.");
+        Logger.LogInfo($"Loaded {replacements.Count} shader mappings from {ShaderBundleFileName}.");
         if (replacements.Count == 0)
             yield break;
 
@@ -241,7 +232,6 @@ public sealed class ShaderReplacement : BaseUnityPlugin
         active = false;
         if (states.Count > 0) RestoreMaterials();
         states.Clear();
-        bundleToken?.Release();
         replacements.Clear();
     }
 
