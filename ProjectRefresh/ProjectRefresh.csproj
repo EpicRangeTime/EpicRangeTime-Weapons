@@ -8,6 +8,7 @@
     <ClientModDirectory>$(ClientPluginsDirectory)/$(AssemblyName)</ClientModDirectory>
     <ShaderBundle>$(MSBuildProjectDirectory)/Resources/project_refresh.bundle</ShaderBundle>
     <PackageId>ProjectRefresh</PackageId>
+    <Version>1.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
