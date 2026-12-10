@@ -6,7 +6,7 @@
     <SptRoot Condition="'$(SptRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../../'))</SptRoot>
     <ClientPluginsDirectory>$(SptRoot)/BepInEx/plugins/</ClientPluginsDirectory>
     <ClientModDirectory>$(ClientPluginsDirectory)/$(AssemblyName)</ClientModDirectory>
-    <ShaderBundle>$(MSBuildProjectDirectory)/../EpicsAIO/Resources/bundles/epic_aio_shaders.bundle</ShaderBundle>
+    <ShaderBundle>$(MSBuildProjectDirectory)/Resources/project_refresh.bundle</ShaderBundle>
     <PackageId>ProjectRefresh</PackageId>
   </PropertyGroup>
 
@@ -42,7 +42,7 @@
   </ItemGroup>
 
   <Target Name="DeployClient" AfterTargets="Build" Condition="'$(DeployClient)' != 'false'">
-    <Error Condition="!Exists('$(ShaderBundle)')" Text="Required Epic's AIO client shader bundle missing: $(ShaderBundle)" />
+    <Error Condition="!Exists('$(ShaderBundle)')" Text="Required Project Refresh shader bundle missing: $(ShaderBundle)" />
     <MakeDir Directories="$(ClientModDirectory)" />
     <Copy SourceFiles="$(ShaderBundle);$(TargetPath)" DestinationFolder="$(ClientModDirectory)" />
     <!-- Migrate the previous flat deployment after both files copy successfully. -->
